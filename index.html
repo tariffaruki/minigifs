@@ -19,13 +19,28 @@
         <div id="pillNavMount" class="header-nav-mount"></div>
 
         <div class="header-actions">
-          <div class="search-box">
-            <input
-              type="search"
-              id="searchInput"
-              placeholder="Search catalog..."
+          <div class="glass-search" id="glassSearch">
+            <button
+              class="glass-search-btn"
+              id="searchToggleBtn"
+              type="button"
               aria-label="Search catalog"
-            />
+              aria-expanded="false"
+              aria-controls="searchPopover"
+            >
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="16.65" y1="16.65" x2="21" y2="21" />
+              </svg>
+            </button>
+            <div class="glass-search-popover hidden" id="searchPopover">
+              <input
+                type="search"
+                id="searchInput"
+                placeholder="Search toys, keychains..."
+                aria-label="Search catalog"
+              />
+            </div>
           </div>
           <button class="cart-pill-btn" id="openCartBtn" type="button" aria-label="Open shopping cart">
             <span>Cart</span>
