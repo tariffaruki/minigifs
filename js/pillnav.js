@@ -721,8 +721,7 @@ function PillNav({
             {
               href: logoHref,
               className: LOGO_LINK,
-              'aria-label': logoAlt,
-              onPointerEnter: spin
+              'aria-label': logoAlt
             },
             h(
               'span',

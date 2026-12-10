@@ -147,7 +147,39 @@
     });
   });
 
-  document.getElementById("searchInput").addEventListener("input", (e) => {
+  const searchInput = document.getElementById("searchInput");
+  const searchToggleBtn = document.getElementById("searchToggleBtn");
+  const searchPopover = document.getElementById("searchPopover");
+  const glassSearch = document.getElementById("glassSearch");
+
+  function setSearchOpen(isOpen) {
+    if (!searchPopover || !searchToggleBtn) return;
+    searchPopover.classList.toggle("hidden", !isOpen);
+    searchToggleBtn.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) {
+      setTimeout(() => searchInput?.focus(), 0);
+    }
+  }
+
+  searchToggleBtn?.addEventListener("click", () => {
+    const isClosed = searchPopover?.classList.contains("hidden");
+    setSearchOpen(Boolean(isClosed));
+  });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (glassSearch && !glassSearch.contains(e.target)) {
+      setSearchOpen(false);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && searchPopover && !searchPopover.classList.contains("hidden")) {
+      setSearchOpen(false);
+      searchToggleBtn?.focus();
+    }
+  });
+
+  searchInput?.addEventListener("input", (e) => {
     state.search = e.target.value;
     renderCatalog();
   });
