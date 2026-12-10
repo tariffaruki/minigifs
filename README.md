@@ -1,1 +1,1 @@
-# minigifts
+# minigifs
