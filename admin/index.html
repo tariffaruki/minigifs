@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>MINIGIFS Admin — Products, Real Photos &amp; Visitors</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <!-- Password Gate (shown until unlocked) -->
+  <div id="adminAuthGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <span class="brand-dark">MINI</span><span class="brand-light">GIFS</span>
+        <span class="admin-pill">Admin</span>
+      </div>
+      <h1>Admin Sign In</h1>
+      <p class="auth-sub">Enter your Admin ID and password to manage real product photos, visitors, and Gmail logins.</p>
+      <form id="adminLoginForm" class="auth-form">
+        <div class="field-row">
+          <label for="adminLoginEmail">Admin ID</label>
+          <input type="text" id="adminLoginEmail" required value="admin@minigifts.in" autocomplete="username" />
+        </div>
+        <div class="field-row">
+          <label for="adminLoginPassword">Password</label>
+          <input type="password" id="adminLoginPassword" required placeholder="Enter admin password" autocomplete="current-password" />
+        </div>
+        <p id="adminAuthError" class="account-error hidden"></p>
+        <button type="submit" class="btn btn-primary btn-full">Unlock Admin</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Protected Admin Workspace -->
+  <div id="adminShell" class="admin-shell hidden">
+    <header class="admin-header">
+      <div class="container admin-header-inner">
+        <div class="admin-brand-group">
+          <a href="../index.html" class="admin-brand" aria-label="MINIGIFS Storefront">
+            <span class="brand-dark">MINI</span><span class="brand-light">GIFS</span>
+          </a>
+          <span class="admin-pill">Admin</span>
+          <span id="serverModeBadge" class="mode-badge mode-checking">Checking server…</span>
+        </div>
+
+        <div class="admin-header-actions">
+          <a href="../index.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open Storefront ↗</a>
+          <button type="button" id="exportDataBtn" class="btn btn-secondary btn-sm">Export data.js</button>
+          <button type="button" id="saveAllBtn" class="btn btn-primary btn-sm">Save All Changes</button>
+          <button type="button" id="lockAdminBtn" class="btn btn-secondary btn-sm">Lock</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-main">
+      <!-- Stats Row -->
+      <section class="admin-stats" aria-label="Store overview">
+        <div class="stat-card">
+          <small>Total Products</small>
+          <strong id="statTotalProducts">0</strong>
+        </div>
+        <div class="stat-card">
+          <small>Storefront Visits</small>
+          <strong id="statVisits">0</strong>
+        </div>
+        <div class="stat-card">
+          <small>Gmail Logins</small>
+          <strong id="statSubscribers">0</strong>
+        </div>
+        <div class="stat-card">
+          <small>Orders Recorded</small>
+          <strong id="statOrders">0</strong>
+        </div>
+      </section>
+
+      <!-- Tabs -->
+      <div class="admin-tabs" role="tablist">
+        <button type="button" class="admin-tab active" data-admin-tab="products" role="tab" aria-selected="true">
+          Products &amp; Real Photos
+        </button>
+        <button type="button" class="admin-tab" data-admin-tab="activity" role="tab" aria-selected="false">
+          Visitors, Gmail Logins &amp; Orders
+        </button>
+        <button type="button" class="admin-tab" data-admin-tab="security" role="tab" aria-selected="false">
+          Admin Password
+        </button>
+      </div>
+
+      <!-- Panel 1: Products & Real Photos -->
+      <section id="panelProducts" class="admin-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Manage Products &amp; Real Photos</h2>
+            <p class="panel-sub">Upload real photos from your device, update MRP/Offer prices, edit titles, or add new items.</p>
+          </div>
+          <button type="button" id="addProductBtn" class="btn btn-primary btn-sm">+ Add New Product</button>
+        </div>
+
+        <div id="adminProductList" class="admin-product-grid"></div>
+      </section>
+
+      <!-- Panel 2: Visitors, Gmail Logins & Orders Log -->
+      <section id="panelActivity" class="admin-panel hidden">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Visitors, Gmail Logins &amp; Orders</h2>
+            <p class="panel-sub">
+              Tracks storefront visits (whether Guest or Signed In with Gmail), Gmail account sign-ups, and checkout orders.
+            </p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="refreshActivityBtn" class="btn btn-secondary btn-sm">Refresh</button>
+            <button type="button" id="clearActivityBtn" class="btn btn-secondary btn-sm">Clear Log</button>
+          </div>
+        </div>
+
+        <div class="activity-columns activity-columns-3">
+          <div class="activity-card">
+            <h3>Storefront Visits</h3>
+            <div id="visitLogList" class="log-list"></div>
+          </div>
+          <div class="activity-card">
+            <h3>Gmail Accounts Signed In</h3>
+            <div id="subscriberLogList" class="log-list"></div>
+          </div>
+          <div class="activity-card">
+            <h3>Recorded Orders</h3>
+            <div id="orderLogList" class="log-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Admin Password -->
+      <section id="panelSecurity" class="admin-panel hidden">
+        <div class="security-card">
+          <h2>Change Admin Password</h2>
+          <p class="panel-sub">Update the passcode used to unlock this Admin panel in your browser.</p>
+          <form id="changePasswordForm" class="auth-form" style="margin-top: 0.9rem;">
+            <div class="field-row">
+              <label for="newAdminPass">New Password (min 6 characters)</label>
+              <input type="password" id="newAdminPass" minlength="6" required placeholder="Enter new password" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <div id="adminToast" class="admin-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="../js/data.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
