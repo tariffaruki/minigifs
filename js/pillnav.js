@@ -887,17 +887,8 @@ function AppHeaderNav() {
     return () => window.removeEventListener('minigifs:filterchange', onFilterChange);
   }, []);
 
-  const logoElement = h(
-    'span',
-    { className: 'mg-nav-logo', id: 'brandName' },
-    h('span', { className: 'brand-dark' }, window.STORE_CONFIG?.brandPrefix || 'MINI'),
-    h('span', { className: 'brand-light' }, window.STORE_CONFIG?.brandSuffix || 'GIFS')
-  );
-
   return h(PillNav, {
-    logo: logoElement,
-    logoAlt: 'MINIGIFS Home',
-    logoHref: '#top',
+    logo: null,
     items: NAV_ITEMS,
     activeIndex,
     onItemClick: (item, index, event) => {

@@ -1,5 +1,61 @@
 (function () {
-  const { STORE_CONFIG, INDIAN_STATES, PRODUCTS } = window;
+  const { STORE_CONFIG, INDIAN_STATES } = window;
+  let PRODUCTS = window.PRODUCTS || [];
+  try {
+    const overrideRaw = localStorage.getItem("minigifs_products_override_v1");
+    if (overrideRaw) {
+      const parsed = JSON.parse(overrideRaw);
+      if (Array.isArray(parsed) && parsed.length > 0) PRODUCTS = parsed;
+    }
+  } catch {
+    // Use window.PRODUCTS default
+  }
+
+  const ACCOUNT_KEY = "minigifs_customer_account_v1";
+
+  function loadCustomerAccount() {
+    try {
+      const raw = localStorage.getItem(ACCOUNT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function recordStorefrontEvent(kind, payload) {
+    const entry = {
+      time: new Date().toISOString(),
+      ...payload,
+    };
+    try {
+      const key =
+        kind === "order"
+          ? "minigifs_orders_v1"
+          : kind === "subscriber"
+          ? "minigifs_subscribers_v1"
+          : "minigifs_activity_v1";
+      const prev = JSON.parse(localStorage.getItem(key) || "[]");
+      prev.push(entry);
+      localStorage.setItem(key, JSON.stringify(prev.slice(-60)));
+    } catch {
+      // Ignore storage errors
+    }
+    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+      fetch("/minigifs/api/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, entry }),
+      }).catch(() => {});
+    }
+  }
+
+  let customerAccount = loadCustomerAccount();
+
+  recordStorefrontEvent("visit", {
+    page: "MINIGIFS Storefront",
+    authStatus: customerAccount?.email ? `Logged In (${customerAccount.email})` : "Guest (Not Logged In)",
+    device: navigator.platform || "Web Browser",
+  });
 
   const state = {
     filter: "all",
@@ -30,12 +86,68 @@
     return "₹" + Number(amount).toLocaleString("en-IN");
   }
 
-  // Brand config hydration
+  function renderPricePairHtml(mrp, offerPrice) {
+    const mrpHtml =
+      mrp && mrp > offerPrice ? `<del class="price-mrp">${formatINR(mrp)}</del>` : "";
+    return `${mrpHtml}<span class="price-offer">${formatINR(offerPrice)}</span>`;
+  }
+
+  // Brand config hydration (header brand is rendered in PillNav, footer brand in PerCharacterRise)
   const brandHtml = `<span class="brand-dark">${STORE_CONFIG.brandPrefix}</span><span class="brand-light">${STORE_CONFIG.brandSuffix}</span>`;
   const brandEl = document.getElementById("brandName");
   if (brandEl) brandEl.innerHTML = brandHtml;
-  document.getElementById("footerBrand").innerHTML = brandHtml;
-  document.getElementById("footerSupport").textContent = STORE_CONFIG.supportEmail;
+  const footerSupportEl = document.getElementById("footerSupport");
+  if (footerSupportEl) footerSupportEl.textContent = STORE_CONFIG.supportEmail;
+
+  // Footer info modal
+  const FOOTER_PAGES = {
+    about: {
+      title: "About Us",
+      body: "MINIGIFS designs and produces 3D-printed toys, keychains, downloadable STL models, and original pocket inventions in India.",
+    },
+    contact: {
+      title: "Contact Us",
+      body: `Reach our studio team anytime at ${STORE_CONFIG.supportEmail} for order updates, bulk gifts, or product inquiries.`,
+    },
+    careers: {
+      title: "Careers",
+      body: "We collaborate with CAD designers, 3D print engineers, and makers across India. Send your portfolio to support@minigifs.in.",
+    },
+    support: {
+      title: "Contact Support",
+      body: `Need help with an order or STL download? Email ${STORE_CONFIG.supportEmail} with your order ID for quick assistance.`,
+    },
+    shipping: {
+      title: "Shipping Policy",
+      body: "Physical 3D-printed orders dispatch within 2–3 business days across India. Free shipping applies on orders above ₹1,499.",
+    },
+    privacy: {
+      title: "Privacy Policy",
+      body: "We collect only the contact and delivery details needed to fulfill your orders and deliver digital 3D model links securely.",
+    },
+  };
+
+  const infoModal = document.getElementById("infoModal");
+  const infoModalTitle = document.getElementById("infoModalTitle");
+  const infoModalBody = document.getElementById("infoModalBody");
+
+  function closeInfoModal() {
+    infoModal?.classList.add("hidden");
+  }
+
+  document.querySelectorAll("[data-footer-page]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      const page = FOOTER_PAGES[link.getAttribute("data-footer-page")];
+      if (!page || !infoModal) return;
+      infoModalTitle.textContent = page.title;
+      infoModalBody.textContent = page.body;
+      infoModal.classList.remove("hidden");
+    });
+  });
+
+  document.getElementById("closeInfoModal")?.addEventListener("click", closeInfoModal);
+  document.getElementById("closeInfoBackdrop")?.addEventListener("click", closeInfoModal);
 
   // Populate Indian States
   const stateSelect = document.getElementById("chkState");
@@ -81,25 +193,19 @@
     items.forEach((product) => {
       const card = document.createElement("article");
       card.className = "product-card";
-      const firstSpecKey = Object.keys(product.specs)[0];
-      const firstSpecVal = product.specs[firstSpecKey];
+      card.setAttribute("data-popover", product.id);
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `${product.title}, Offer price ${formatINR(product.price)}`);
 
       card.innerHTML = `
-        <div class="card-preview" data-inspect="${product.id}">
-          <span class="${badgeClass(product.type)}">${product.badgeLabel}</span>
+        <div class="card-preview">
           <img src="${product.image}" alt="${product.title}" class="product-photo" loading="lazy" />
-          <span class="preview-hint">View</span>
         </div>
         <div class="card-body">
           <h3 class="card-title">${product.title}</h3>
-          <p class="card-desc">${product.shortDesc}</p>
-          <div class="card-meta">${firstSpecKey}: <strong>${firstSpecVal}</strong></div>
-          <div class="card-footer">
-            <span class="price-tag">${formatINR(product.price)}</span>
-            <div class="card-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-inspect="${product.id}">Details</button>
-              <button type="button" class="btn btn-primary btn-sm" data-quick-add="${product.id}">Add</button>
-            </div>
+          <div class="card-price-row">
+            ${renderPricePairHtml(product.mrp, product.price)}
           </div>
         </div>
       `;
@@ -107,29 +213,44 @@
       productGrid.appendChild(card);
     });
 
-    productGrid.querySelectorAll("[data-inspect]").forEach((el) => {
-      el.addEventListener("click", () => openProductModal(el.getAttribute("data-inspect")));
-    });
-
-    productGrid.querySelectorAll("[data-quick-add]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const product = PRODUCTS.find((p) => p.id === btn.getAttribute("data-quick-add"));
-        if (!product) return;
-        const defaults = {};
-        Object.entries(product.variants || {}).forEach(([k, vals]) => {
-          defaults[k] = vals[0];
-        });
-        addToCart(product, defaults);
+    productGrid.querySelectorAll(".product-card[data-popover]").forEach((card) => {
+      const openCard = () => {
+        const previewEl = card.querySelector(".card-preview") || card;
+        openMorphingPopover(card.getAttribute("data-popover"), previewEl);
+      };
+      card.addEventListener("click", openCard);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openCard();
+        }
       });
     });
   }
 
-  // Filter tabs & nav links
+  // Combined Filter dropdown & nav links
+  const catalogFilter = document.getElementById("catalogFilter");
+  const filterToggleBtn = document.getElementById("filterToggleBtn");
+  const filterMenu = document.getElementById("filterMenu");
+
+  function setFilterMenuOpen(isOpen) {
+    if (!filterMenu || !filterToggleBtn) return;
+    filterMenu.classList.toggle("hidden", !isOpen);
+    filterToggleBtn.setAttribute("aria-expanded", String(isOpen));
+  }
+
+  filterToggleBtn?.addEventListener("click", () => {
+    const isClosed = filterMenu?.classList.contains("hidden");
+    setFilterMenuOpen(Boolean(isClosed));
+  });
+
   function setFilter(nextFilter) {
     if (!nextFilter) return;
     state.filter = nextFilter;
-    document.querySelectorAll(".filter-tabs .tab-btn[data-filter]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-filter") === nextFilter);
+    document.querySelectorAll(".filter-option[data-filter]").forEach((btn) => {
+      const active = btn.getAttribute("data-filter") === nextFilter;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
     });
     renderCatalog();
     window.dispatchEvent(new CustomEvent("minigifs:filterchange", { detail: { filter: nextFilter } }));
@@ -137,8 +258,24 @@
 
   window.MiniGifsApp = { setFilter };
 
-  document.querySelectorAll(".filter-tabs .tab-btn[data-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => setFilter(btn.getAttribute("data-filter")));
+  document.querySelectorAll(".filter-option[data-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setFilter(btn.getAttribute("data-filter"));
+      setFilterMenuOpen(false);
+    });
+  });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (catalogFilter && !catalogFilter.contains(e.target)) {
+      setFilterMenuOpen(false);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && filterMenu && !filterMenu.classList.contains("hidden")) {
+      setFilterMenuOpen(false);
+      filterToggleBtn?.focus();
+    }
   });
 
   document.querySelectorAll("[data-nav-filter]").forEach((link) => {
@@ -182,6 +319,75 @@
   searchInput?.addEventListener("input", (e) => {
     state.search = e.target.value;
     renderCatalog();
+  });
+
+  // MorphingPopover HD Image Box
+  const morphPopover = document.getElementById("morphingPopover");
+  const morphPopoverCard = document.getElementById("morphPopoverCard");
+  let popoverProduct = null;
+
+  function openMorphingPopover(productId, triggerEl) {
+    const product = PRODUCTS.find((p) => p.id === productId);
+    if (!product || !morphPopover || !morphPopoverCard) return;
+    popoverProduct = product;
+
+    const fromRect = triggerEl?.getBoundingClientRect?.();
+
+    const popBadge = document.getElementById("popoverBadge");
+    popBadge.className = badgeClass(product.type);
+    popBadge.textContent = product.badgeLabel;
+    document.getElementById("popoverTitle").textContent = product.title;
+    const popImg = document.getElementById("popoverImage");
+    popImg.src = product.image;
+    popImg.alt = product.title;
+    document.getElementById("popoverPrice").innerHTML = renderPricePairHtml(product.mrp, product.price);
+    const firstKey = Object.keys(product.specs)[0];
+    document.getElementById("popoverMeta").textContent = `${product.shortDesc} (${firstKey}: ${product.specs[firstKey]})`;
+
+    morphPopover.classList.remove("hidden");
+
+    if (fromRect && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const toRect = morphPopoverCard.getBoundingClientRect();
+      const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+      const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+      const sx = Math.max(0.45, fromRect.width / Math.max(toRect.width, 1));
+      const sy = Math.max(0.45, fromRect.height / Math.max(toRect.height, 1));
+      morphPopoverCard.animate(
+        [
+          { opacity: 0.6, transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})` },
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1, 1)" },
+        ],
+        { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+      );
+    }
+  }
+
+  function closeMorphingPopover() {
+    morphPopover?.classList.add("hidden");
+    popoverProduct = null;
+  }
+
+  document.getElementById("closeMorphPopover")?.addEventListener("click", closeMorphingPopover);
+  document.getElementById("closePopoverBackdrop")?.addEventListener("click", closeMorphingPopover);
+  document.getElementById("popoverDetailsBtn")?.addEventListener("click", () => {
+    const id = popoverProduct?.id;
+    closeMorphingPopover();
+    if (id) openProductModal(id);
+  });
+  document.getElementById("popoverAddBtn")?.addEventListener("click", () => {
+    const product = popoverProduct;
+    if (!product) return;
+    const defaults = {};
+    Object.entries(product.variants || {}).forEach(([k, vals]) => {
+      defaults[k] = vals[0];
+    });
+    closeMorphingPopover();
+    addToCart(product, defaults);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && morphPopover && !morphPopover.classList.contains("hidden")) {
+      closeMorphingPopover();
+    }
   });
 
   // Product Detail Modal (Photo + Optional 3D Inspector)
@@ -288,8 +494,11 @@
   }
 
   function updateModalPrice() {
-    const total = computeConfiguredPrice(state.activeProduct, state.selectedOptions);
-    document.getElementById("modalPrice").textContent = formatINR(total);
+    const product = state.activeProduct;
+    const total = computeConfiguredPrice(product, state.selectedOptions);
+    const extra = total - product.price;
+    const configuredMrp = product.mrp ? product.mrp + extra : null;
+    document.getElementById("modalPrice").innerHTML = renderPricePairHtml(configuredMrp, total);
   }
 
   function closeProductModal() {
@@ -480,6 +689,18 @@
     const email = document.getElementById("chkEmail").value.trim();
     const payMethod = document.querySelector('input[name="payMethod"]:checked').value.toUpperCase();
     const orderId = "MG-IN-" + Math.floor(100000 + Math.random() * 900000);
+    const orderSubtotal = state.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+    const orderShipping =
+      !cartHasPhysical() || orderSubtotal >= STORE_CONFIG.freeShippingThresholdINR
+        ? 0
+        : STORE_CONFIG.standardShippingINR;
+    recordStorefrontEvent("order", {
+      orderId,
+      name,
+      email,
+      payMethod,
+      total: orderSubtotal + orderShipping,
+    });
 
     const digitalItems = state.cart.filter((i) => i.stlName);
 
@@ -542,7 +763,103 @@
     closeCartDrawer();
   });
 
+  // Customer Account / Gmail Login Modal
+  const openAccountBtn = document.getElementById("openAccountBtn");
+  const accountStatusDot = document.getElementById("accountStatusDot");
+  const accountModal = document.getElementById("accountModal");
+  const accountLoginForm = document.getElementById("accountLoginForm");
+  const accountSignedInBox = document.getElementById("accountSignedInBox");
+  const accountError = document.getElementById("accountError");
+
+  function syncAccountUi() {
+    const signedIn = Boolean(customerAccount?.email);
+    accountStatusDot?.classList.toggle("hidden", !signedIn);
+    if (signedIn) {
+      accountLoginForm?.classList.add("hidden");
+      accountSignedInBox?.classList.remove("hidden");
+      document.getElementById("accountModalTitle").textContent = "Your Account";
+      document.getElementById("accountModalSub").textContent = "Signed in with Gmail for MINIGIFS.";
+      const displayName = customerAccount.name || customerAccount.email.split("@")[0];
+      document.getElementById("signedInName").textContent = displayName;
+      document.getElementById("signedInEmail").textContent = customerAccount.email;
+      document.getElementById("accountAvatarLetter").textContent = (displayName[0] || "M").toUpperCase();
+
+      const chkName = document.getElementById("chkName");
+      const chkEmail = document.getElementById("chkEmail");
+      if (chkName && !chkName.value && customerAccount.name) chkName.value = customerAccount.name;
+      if (chkEmail && !chkEmail.value) chkEmail.value = customerAccount.email;
+    } else {
+      accountLoginForm?.classList.remove("hidden");
+      accountSignedInBox?.classList.add("hidden");
+      document.getElementById("accountModalTitle").textContent = "Sign in with Gmail";
+      document.getElementById("accountModalSub").textContent =
+        "Enter your Gmail ID to sign up for MINIGIFS updates, order updates, and faster checkout.";
+    }
+  }
+
+  function closeAccountModal() {
+    accountModal?.classList.add("hidden");
+    accountError?.classList.add("hidden");
+  }
+
+  openAccountBtn?.addEventListener("click", () => {
+    openAccountBtn.classList.remove("is-clicked");
+    void openAccountBtn.offsetWidth;
+    openAccountBtn.classList.add("is-clicked");
+    syncAccountUi();
+    accountModal?.classList.remove("hidden");
+  });
+
+  document.getElementById("closeAccountModal")?.addEventListener("click", closeAccountModal);
+  document.getElementById("closeAccountBackdrop")?.addEventListener("click", closeAccountModal);
+
+  accountLoginForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const rawName = (document.getElementById("accName")?.value || "").trim();
+    const rawGmail = (document.getElementById("accGmail")?.value || "").trim().toLowerCase();
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(rawGmail)) {
+      if (accountError) {
+        accountError.textContent = "Please enter a valid @gmail.com address (e.g. name@gmail.com).";
+        accountError.classList.remove("hidden");
+      }
+      return;
+    }
+    accountError?.classList.add("hidden");
+    customerAccount = {
+      name: rawName || rawGmail.split("@")[0],
+      email: rawGmail,
+      signedInAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(ACCOUNT_KEY, JSON.stringify(customerAccount));
+    } catch {
+      // ignore
+    }
+    recordStorefrontEvent("subscriber", {
+      name: customerAccount.name,
+      email: customerAccount.email,
+      method: "Gmail Sign-Up",
+    });
+    recordStorefrontEvent("visit", {
+      page: "MINIGIFS Storefront (Signed In)",
+      authStatus: `Logged In (${customerAccount.email})`,
+      device: navigator.platform || "Web Browser",
+    });
+    syncAccountUi();
+  });
+
+  document.getElementById("accountSignOutBtn")?.addEventListener("click", () => {
+    customerAccount = null;
+    try {
+      localStorage.removeItem(ACCOUNT_KEY);
+    } catch {
+      // ignore
+    }
+    syncAccountUi();
+  });
+
   // Initialize
+  syncAccountUi();
   renderCatalog();
   renderCart();
 })();
